@@ -283,7 +283,7 @@ nav.bot button[aria-current="page"] svg{background:var(--carbon-soft)}
 'use strict';
 /* ================= DATA ================= */
 const KEY='sayur_etam_tengkulak_v1';
-const APP_VER='18';
+const APP_VER='19';
 const AI_KEY_LS='sayur_etam_gemini_key_v1';
 const AI_MODEL_LS='sayur_etam_gemini_model_v1';
 const AI_MODELS=[
@@ -1343,6 +1343,8 @@ function aiReady(){return !!aiKey()}
 function extractGeminiText(data){
   const steps=(data&&data.steps)||[];
   let out='';
+  for(const o of ((data&&data.outputs)||[])){ if(o&&o.type==='text'&&o.text) out+=o.text; }
+  if(out.trim()) return out.trim();
   for(const st of steps){
     if(st&&st.type==='model_output'){
       for(const part of (st.content||[])){
@@ -1363,8 +1365,8 @@ async function geminiInteract({input,systemInstruction,responseSchema,thinkingLe
     generation_config:{thinking_level:thinkingLevel}
   };
   if(systemInstruction)body.system_instruction=systemInstruction;
-  if(responseSchema)body.response_format={type:'text',mime_type:'application/json',schema:responseSchema};
-  const res=await fetch('https://generativelanguage.googleapis.com/v1/interactions',{
+  if(responseSchema){body.response_format=responseSchema;body.response_mime_type='application/json';}
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{
     method:'POST',
     headers:{'Content-Type':'application/json','x-goog-api-key':key},
     body:JSON.stringify(body)
@@ -1373,7 +1375,8 @@ async function geminiInteract({input,systemInstruction,responseSchema,thinkingLe
   try{data=await res.json()}catch(e){}
   if(!res.ok){
     const msg=(data&&data.error&&data.error.message)||(data&&data.message)||('HTTP '+res.status);
-    if(res.status===400||res.status===401||res.status===403)throw new Error('Kunci Gemini API tidak valid atau ditolak ('+msg+').');
+    if(res.status===401||res.status===403||/api.?key/i.test(msg))throw new Error('Kunci Gemini API tidak valid atau ditolak. Periksa kuncinya di pengaturan AI. ('+msg+')');
+    if(res.status===404)throw new Error('Model AI tidak ditemukan. Coba pilih model lain di pengaturan AI. ('+msg+')');
     if(res.status===429)throw new Error('Batas pemakaian Gemini API tercapai. Coba sebentar lagi.');
     throw new Error('Gagal menghubungi Gemini: '+msg);
   }
